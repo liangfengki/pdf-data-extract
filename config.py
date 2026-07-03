@@ -6,14 +6,29 @@ load_dotenv()
 
 PROJECT_ROOT = Path(__file__).parent
 
-# On Vercel, use /tmp for writable storage (data won't persist between deployments)
-# For read-only mode, use the data directory in the repo
+# Vercel has read-only filesystem except /tmp
+# Use /tmp for writable storage, or fall back to local directory
+_repo_data = PROJECT_ROOT / "data"
+
 if os.getenv("VERCEL"):
     DATA_ROOT = Path("/tmp/data")
-    # Create data dir if it doesn't exist
     DATA_ROOT.mkdir(parents=True, exist_ok=True)
+    # Copy bundled users.db to /tmp on cold start
+    _bundled_db = _repo_data / "users.db"
+    _tmp_db = DATA_ROOT / "users.db"
+    if _bundled_db.exists() and not _tmp_db.exists():
+        import shutil
+        shutil.copy2(str(_bundled_db), str(_tmp_db))
+    # Symlink user data directories from repo to /tmp
+    if _repo_data.exists():
+        for _item in _repo_data.iterdir():
+            if _item.is_dir() and not (DATA_ROOT / _item.name).exists():
+                try:
+                    (DATA_ROOT / _item.name).symlink_to(_item)
+                except Exception:
+                    pass
 else:
-    DATA_ROOT = Path(os.getenv("DATA_ROOT", str(PROJECT_ROOT / "data")))
+    DATA_ROOT = Path(os.getenv("DATA_ROOT", str(_repo_data)))
 
 PDF_ROOT = PROJECT_ROOT / "日期"
 OUTPUT_ROOT = PROJECT_ROOT / "output"
@@ -53,11 +68,6 @@ def get_all_categories() -> list:
     return sorted(all_cats)
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
-
-# Re-read DATA_ROOT after env is loaded
-if not os.getenv("VERCEL"):
-    DATA_ROOT = Path(os.getenv("DATA_ROOT", str(PROJECT_ROOT / "data")))
-
 DB_PATH = Path(os.getenv("DATABASE_PATH", str(DATA_ROOT / "users.db")))
 
 LLM_API_KEY = os.getenv("OPENAI_API_KEY", "sk-IjjkyCTRn3mHYlOyxJcDMHW7Df9ITMMVNf2V571kMOdTTRon")
