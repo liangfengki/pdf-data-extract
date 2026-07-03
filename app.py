@@ -43,6 +43,8 @@ if LLM_API_KEY:
 
 def compress_existing_json():
     """Compress existing .json files to .json.gz on startup."""
+    if os.getenv("VERCEL"):
+        return
     from config import DATA_ROOT as data_root
     if not data_root.exists():
         return
@@ -64,7 +66,8 @@ def compress_existing_json():
                 pass
 
 
-ensure_output_dirs()
+if not os.getenv("VERCEL"):
+    ensure_output_dirs()
 init_db()
 compress_existing_json()
 

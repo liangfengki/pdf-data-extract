@@ -31,7 +31,12 @@ else:
     DATA_ROOT = Path(os.getenv("DATA_ROOT", str(_repo_data)))
 
 PDF_ROOT = PROJECT_ROOT / "日期"
-OUTPUT_ROOT = PROJECT_ROOT / "output"
+
+if os.getenv("VERCEL"):
+    OUTPUT_ROOT = DATA_ROOT / "output"
+else:
+    OUTPUT_ROOT = PROJECT_ROOT / "output"
+
 RAW_OUTPUT = OUTPUT_ROOT / "raw"
 STRUCTURED_OUTPUT = OUTPUT_ROOT / "structured"
 EXCEL_OUTPUT = OUTPUT_ROOT / "excel"
@@ -81,14 +86,16 @@ def get_user_dirs(username: str) -> dict:
         "structured": base / "structured",
         "excel": base / "excel",
     }
-    for d in dirs.values():
-        d.mkdir(parents=True, exist_ok=True)
+    if not os.getenv("VERCEL"):
+        for d in dirs.values():
+            d.mkdir(parents=True, exist_ok=True)
     return dirs
 
 def get_user_inventory_dir(username: str) -> Path:
     """返回当前用户的 inventory 子目录，必要时创建。"""
     d = DATA_ROOT / username / "inventory"
-    d.mkdir(parents=True, exist_ok=True)
+    if not os.getenv("VERCEL"):
+        d.mkdir(parents=True, exist_ok=True)
     return d
 
 def get_user_inventory_paths(username: str) -> dict:
@@ -106,6 +113,8 @@ def get_user_inventory_paths(username: str) -> dict:
     }
 
 def ensure_output_dirs():
+    if os.getenv("VERCEL"):
+        return
     for d in [RAW_OUTPUT, STRUCTURED_OUTPUT, EXCEL_OUTPUT]:
         d.mkdir(parents=True, exist_ok=True)
 
