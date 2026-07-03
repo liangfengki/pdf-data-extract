@@ -6,10 +6,12 @@ load_dotenv()
 
 PROJECT_ROOT = Path(__file__).parent
 
-# Vercel has read-only filesystem except /tmp
-# Use /tmp for writable storage, or fall back to local directory
+# On Vercel, use /tmp for writable storage (data won't persist between deployments)
+# For read-only mode, use the data directory in the repo
 if os.getenv("VERCEL"):
     DATA_ROOT = Path("/tmp/data")
+    # Create data dir if it doesn't exist
+    DATA_ROOT.mkdir(parents=True, exist_ok=True)
 else:
     DATA_ROOT = Path(os.getenv("DATA_ROOT", str(PROJECT_ROOT / "data")))
 

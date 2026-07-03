@@ -43,7 +43,7 @@ if LLM_API_KEY:
 
 def compress_existing_json():
     """Compress existing .json files to .json.gz on startup."""
-    data_root = Path(os.environ.get("DATA_ROOT", str(Path(__file__).parent / "user_data")))
+    from config import DATA_ROOT as data_root
     if not data_root.exists():
         return
     for user_dir in data_root.iterdir():
