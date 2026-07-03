@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理后台 - 用户管理</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=6">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">管理后台</div>
+        <div class="nav-tabs">
+            <a class="nav-tab active" href="/admin">用户管理</a>
+            <a class="nav-tab" href="/platform">数据平台</a>
+        </div>
+        <div class="nav-actions">
+            <span class="nav-user">{{ username }}</span>
+            <a href="/logout" class="btn btn-ghost-sm">退出</a>
+        </div>
+    </nav>
+
+    <div class="content">
+        <div class="admin-section">
+            <div class="admin-header">
+                <h2>用户列表</h2>
+                <button id="btn-create-user" class="btn btn-primary-sm">新建用户</button>
+            </div>
+            <div id="admin-message" class="admin-message hidden"></div>
+            <div class="table-scroll">
+                <table id="users-table" class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>用户名</th>
+                            <th>管理员</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="users-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="create-modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>新建用户</h3>
+                <button id="btn-create-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="create-error" class="login-error hidden"></div>
+                <div class="admin-form">
+                    <div class="form-field">
+                        <label for="new-username">用户名</label>
+                        <input type="text" id="new-username" required>
+                    </div>
+                    <div class="form-field">
+                        <label for="new-password">密码</label>
+                        <input type="password" id="new-password" required>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-create-cancel" class="btn btn-ghost">取消</button>
+                <button id="btn-create-submit" class="btn btn-primary-sm">创建</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="reset-modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>重置密码</h3>
+                <button id="btn-reset-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="reset-error" class="login-error hidden"></div>
+                <div class="admin-form">
+                    <div class="form-field">
+                        <label for="reset-password">新密码</label>
+                        <input type="password" id="reset-password" required>
+                    </div>
+                </div>
+                <input type="hidden" id="reset-user-id">
+            </div>
+            <div class="modal-footer">
+                <button id="btn-reset-cancel" class="btn btn-ghost">取消</button>
+                <button id="btn-reset-submit" class="btn btn-primary-sm">确认重置</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="rename-modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>修改用户名</h3>
+                <button id="btn-rename-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="rename-error" class="login-error hidden"></div>
+                <div class="admin-form">
+                    <div class="form-field">
+                        <label for="rename-new-username">新用户名</label>
+                        <input type="text" id="rename-new-username" required>
+                    </div>
+                </div>
+                <input type="hidden" id="rename-user-id">
+            </div>
+            <div class="modal-footer">
+                <button id="btn-rename-cancel" class="btn btn-ghost">取消</button>
+                <button id="btn-rename-submit" class="btn btn-primary-sm">确认修改</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (function() {
+        "use strict";
+
+        function loadUsers() {
+            fetch("/admin/api/users")
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    renderUsers(data.users);
+                });
+        }
+
+        function renderUsers(users) {
+            var tbody = document.getElementById("users-body");
+            tbody.innerHTML = users.map(function(u) {
+                var adminTag = u.is_admin ? '<span class="admin-tag">管理员</span>' : '普通用户';
+                return '<tr>' +
+                    '<td>' + u.id + '</td>' +
+                    '<td>' + esc(u.username) + '</td>' +
+                    '<td>' + adminTag + '</td>' +
+                    '<td class="admin-actions">' +
+                        '<button class="btn btn-ghost-sm btn-rename" data-id="' + u.id + '" data-name="' + esc(u.username) + '">修改用户名</button>' +
+                        '<button class="btn btn-ghost-sm btn-reset" data-id="' + u.id + '" data-name="' + esc(u.username) + '">重置密码</button>' +
+                        '<button class="btn btn-danger-sm btn-delete" data-id="' + u.id + '" data-name="' + esc(u.username) + '">删除</button>' +
+                    '</td>' +
+                '</tr>';
+            }).join("");
+
+            tbody.querySelectorAll(".btn-delete").forEach(function(btn) {
+                btn.addEventListener("click", function() {
+                    var id = this.getAttribute("data-id");
+                    var name = this.getAttribute("data-name");
+                    if (confirm('确认删除用户 "' + name + '" ？')) {
+                        deleteUser(id);
+                    }
+                });
+            });
+
+            tbody.querySelectorAll(".btn-reset").forEach(function(btn) {
+                btn.addEventListener("click", function() {
+                    var id = this.getAttribute("data-id");
+                    var name = this.getAttribute("data-name");
+                    document.getElementById("reset-user-id").value = id;
+                    document.getElementById("reset-password").value = "";
+                    document.getElementById("reset-error").classList.add("hidden");
+                    document.querySelector("#reset-modal-overlay .modal-header h3").textContent = "重置密码 — " + name;
+                    document.getElementById("reset-modal-overlay").classList.remove("hidden");
+                });
+            });
+
+            tbody.querySelectorAll(".btn-rename").forEach(function(btn) {
+                btn.addEventListener("click", function() {
+                    var id = this.getAttribute("data-id");
+                    var name = this.getAttribute("data-name");
+                    document.getElementById("rename-user-id").value = id;
+                    document.getElementById("rename-new-username").value = "";
+                    document.getElementById("rename-error").classList.add("hidden");
+                    document.querySelector("#rename-modal-overlay .modal-header h3").textContent = "修改用户名 — " + name;
+                    document.getElementById("rename-modal-overlay").classList.remove("hidden");
+                });
+            });
+        }
+
+        function deleteUser(id) {
+            fetch("/admin/api/users/" + id, { method: "DELETE" })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.error) {
+                        showMessage(data.error, "error");
+                    } else {
+                        showMessage("删除成功", "success");
+                        loadUsers();
+                    }
+                });
+        }
+
+        document.getElementById("btn-create-user").addEventListener("click", function() {
+            document.getElementById("new-username").value = "";
+            document.getElementById("new-password").value = "";
+            document.getElementById("create-error").classList.add("hidden");
+            document.getElementById("create-modal-overlay").classList.remove("hidden");
+        });
+
+        document.getElementById("btn-create-close").addEventListener("click", function() {
+            document.getElementById("create-modal-overlay").classList.add("hidden");
+        });
+        document.getElementById("btn-create-cancel").addEventListener("click", function() {
+            document.getElementById("create-modal-overlay").classList.add("hidden");
+        });
+        document.getElementById("create-modal-overlay").addEventListener("click", function(e) {
+            if (e.target === this) this.classList.add("hidden");
+        });
+
+        document.getElementById("btn-create-submit").addEventListener("click", function() {
+            var username = document.getElementById("new-username").value.trim();
+            var password = document.getElementById("new-password").value;
+            var errEl = document.getElementById("create-error");
+            if (!username || !password) {
+                errEl.textContent = "用户名和密码不能为空";
+                errEl.classList.remove("hidden");
+                return;
+            }
+            fetch("/admin/api/users", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username: username, password: password }),
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.error) {
+                    errEl.textContent = data.error;
+                    errEl.classList.remove("hidden");
+                } else {
+                    document.getElementById("create-modal-overlay").classList.add("hidden");
+                    showMessage("用户创建成功", "success");
+                    loadUsers();
+                }
+            });
+        });
+
+        document.getElementById("btn-reset-close").addEventListener("click", function() {
+            document.getElementById("reset-modal-overlay").classList.add("hidden");
+        });
+        document.getElementById("btn-reset-cancel").addEventListener("click", function() {
+            document.getElementById("reset-modal-overlay").classList.add("hidden");
+        });
+        document.getElementById("reset-modal-overlay").addEventListener("click", function(e) {
+            if (e.target === this) this.classList.add("hidden");
+        });
+
+        document.getElementById("btn-reset-submit").addEventListener("click", function() {
+            var userId = document.getElementById("reset-user-id").value;
+            var password = document.getElementById("reset-password").value;
+            var errEl = document.getElementById("reset-error");
+            if (!password) {
+                errEl.textContent = "请输入新密码";
+                errEl.classList.remove("hidden");
+                return;
+            }
+            fetch("/admin/api/users/" + userId + "/reset-password", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ password: password }),
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.error) {
+                    errEl.textContent = data.error;
+                    errEl.classList.remove("hidden");
+                } else {
+                    document.getElementById("reset-modal-overlay").classList.add("hidden");
+                    showMessage("密码重置成功", "success");
+                }
+            });
+        });
+
+        document.getElementById("btn-rename-close").addEventListener("click", function() {
+            document.getElementById("rename-modal-overlay").classList.add("hidden");
+        });
+        document.getElementById("btn-rename-cancel").addEventListener("click", function() {
+            document.getElementById("rename-modal-overlay").classList.add("hidden");
+        });
+        document.getElementById("rename-modal-overlay").addEventListener("click", function(e) {
+            if (e.target === this) this.classList.add("hidden");
+        });
+
+        document.getElementById("btn-rename-submit").addEventListener("click", function() {
+            var userId = document.getElementById("rename-user-id").value;
+            var newUsername = document.getElementById("rename-new-username").value.trim();
+            var errEl = document.getElementById("rename-error");
+            if (!newUsername) {
+                errEl.textContent = "请输入新用户名";
+                errEl.classList.remove("hidden");
+                return;
+            }
+            fetch("/admin/api/users/" + userId + "/rename", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ new_username: newUsername }),
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.error) {
+                    errEl.textContent = data.error;
+                    errEl.classList.remove("hidden");
+                } else {
+                    document.getElementById("rename-modal-overlay").classList.add("hidden");
+                    showMessage("用户名修改成功", "success");
+                    loadUsers();
+                }
+            });
+        });
+
+        function showMessage(msg, type) {
+            var el = document.getElementById("admin-message");
+            el.textContent = msg;
+            el.className = "admin-message admin-message-" + type;
+            setTimeout(function() { el.classList.add("hidden"); }, 3000);
+        }
+
+        function esc(s) {
+            if (!s) return "";
+            var d = document.createElement("div");
+            d.textContent = s;
+            return d.innerHTML;
+        }
+
+        loadUsers();
+    })();
+    </script>
+</body>
+</html>

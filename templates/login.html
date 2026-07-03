@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - 数据可视化平台</title>
+    <link rel="stylesheet" href="/static/css/style.css?v=8">
+</head>
+<body class="login-page">
+    <div class="login-card">
+        <h1 class="login-title">数据可视化平台</h1>
+        <p class="login-subtitle">请登录以继续</p>
+        {% if error %}
+        <div class="login-error">{{ error }}</div>
+        {% endif %}
+        <form method="POST" action="/" class="login-form">
+            <div class="form-field">
+                <label for="username">用户名</label>
+                <input type="text" id="username" name="username" required autofocus autocomplete="username">
+            </div>
+            <div class="form-field">
+                <label for="password">密码</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password">
+            </div>
+            <button type="submit" class="btn btn-primary login-btn">登录</button>
+        </form>
+    </div>
+</body>
+</html>

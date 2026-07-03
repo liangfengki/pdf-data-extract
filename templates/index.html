@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>数据可视化平台</title>
+    <script src="/static/js/echarts.min.js"></script>
+    <link rel="stylesheet" href="/static/css/style.css?v=8">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">数据可视化平台</div>
+        <div class="nav-tabs">
+            <a class="nav-tab active" data-tab="overview">总览</a>
+            <a class="nav-tab" data-tab="shop">店铺分析</a>
+            <a class="nav-tab" data-tab="detail">数据明细</a>
+            <a class="nav-tab" data-tab="issues">异常数据</a>
+            <a class="nav-tab" data-tab="ai">AI 分析</a>
+            <a class="nav-tab" data-tab="inventory">库存统计</a>
+        </div>
+        <div class="nav-actions">
+            <button id="btn-upload-toggle" class="btn btn-ghost">上传</button>
+            <button id="btn-download" class="btn btn-primary-sm">下载 Excel</button>
+            <button id="btn-data-mgmt" class="btn btn-ghost-sm">数据管理</button>
+            {% if is_admin %}
+            <a href="/admin" class="btn btn-ghost-sm">管理后台</a>
+            {% endif %}
+            <span class="nav-user">{{ username }}</span>
+            <button id="btn-change-pwd" class="btn btn-ghost-sm">账户设置</button>
+            <a href="/logout" class="btn btn-ghost-sm">退出</a>
+        </div>
+    </nav>
+
+    <div id="upload-modal-overlay" class="modal-overlay hidden">
+        <div class="modal modal-wide">
+            <div class="modal-header">
+                <h3>上传 PDF 文件</h3>
+                <button id="btn-upload-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="upload-dropzone" class="dropzone">
+                    <div class="dropzone-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#4f6ef7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                    </div>
+                    <p class="dropzone-text">拖拽 PDF 文件或文件夹到这里</p>
+                    <p class="dropzone-hint">或者</p>
+                    <div class="dropzone-btns">
+                        <button id="btn-select-files" class="btn btn-primary-sm">选择文件</button>
+                        <button id="btn-select-folder" class="btn btn-ghost-sm">选择文件夹</button>
+                    </div>
+                    <input type="file" id="upload-file-input" accept=".pdf" multiple hidden>
+                    <input type="file" id="upload-folder-input" webkitdirectory hidden>
+                </div>
+                <div id="detect-status" class="detect-status"></div>
+                <div id="upload-file-list" class="file-list hidden"></div>
+                <div id="upload-progress" class="upload-progress hidden">
+                    <div class="progress-bar">
+                        <div id="progress-fill" class="progress-fill"></div>
+                    </div>
+                    <span id="progress-text" class="progress-text">0 / 0</span>
+                </div>
+                <div id="upload-results" class="upload-results hidden"></div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-upload-cancel" class="btn btn-ghost">取消</button>
+                <button id="btn-upload-submit" class="btn btn-primary-sm" disabled>开始提取</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="filter-bar">
+        <div class="filter-group">
+            <span class="filter-label">日期</span>
+            <div class="date-presets" id="date-presets">
+                <span class="preset-btn active" data-preset="all">全部</span>
+                <span class="preset-btn" data-preset="today">今天</span>
+                <span class="preset-btn" data-preset="7d">近7天</span>
+                <span class="preset-btn" data-preset="30d">近30天</span>
+                <div class="date-pick-wrap">
+                    <span class="preset-btn" data-preset="pick" id="btn-date-pick">按日期 ▾</span>
+                    <div class="date-dropdown hidden" id="date-dropdown">
+                        <input type="text" class="date-search" id="date-search" placeholder="搜索日期...">
+                        <div class="date-list" id="date-list"></div>
+                    </div>
+                </div>
+                <span class="preset-btn" data-preset="custom">自定义</span>
+            </div>
+            <div class="custom-date-range hidden" id="custom-date-range">
+                <select id="filter-date-from"><option value="">起始</option></select>
+                <span class="filter-sep">~</span>
+                <select id="filter-date-to"><option value="">结束</option></select>
+            </div>
+        </div>
+        <div class="filter-group">
+            <span class="filter-label">店铺</span>
+            <div id="filter-shop-capsules" class="capsule-group"></div>
+        </div>
+        <button id="btn-reset-filter" class="btn btn-ghost-sm">重置</button>
+    </div>
+
+    <div class="content">
+        <div id="tab-overview" class="tab-panel active">
+            <div class="kpi-row">
+                <div class="kpi-card" id="kpi-qty">
+                    <div class="kpi-value">-</div>
+                    <div class="kpi-label">总数量</div>
+                </div>
+                <div class="kpi-card" id="kpi-orders">
+                    <div class="kpi-value">-</div>
+                    <div class="kpi-label">总订单</div>
+                </div>
+                <div class="kpi-card" id="kpi-sku">
+                    <div class="kpi-value">-</div>
+                    <div class="kpi-label">SKU 数</div>
+                </div>
+            </div>
+            <div class="charts-grid">
+                <div class="chart-card">
+                    <h3>日期趋势</h3>
+                    <div id="chart-date" class="chart-box"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>款式分布</h3>
+                    <div id="chart-style" class="chart-box"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>颜色分布</h3>
+                    <div id="chart-color" class="chart-box"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>尺码分布</h3>
+                    <div id="chart-size" class="chart-box"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>Top 20 图案</h3>
+                    <div id="chart-pattern" class="chart-box"></div>
+                </div>
+                <div class="chart-card">
+                    <h3>颜色 x 尺码 热力图</h3>
+                    <div id="chart-heatmap" class="chart-box chart-tall"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-shop" class="tab-panel">
+            <div class="charts-grid">
+                <div class="chart-card full-width">
+                    <div class="chart-header">
+                        <h3>店铺对比</h3>
+                        <div class="chart-toggle">
+                            <button class="toggle-btn active" data-mode="group">分组</button>
+                            <button class="toggle-btn" data-mode="stack">堆叠</button>
+                        </div>
+                    </div>
+                    <div id="chart-shop-bar" class="chart-box"></div>
+                </div>
+            </div>
+            <div class="section-card">
+                <h3>日期 x 店铺 汇总</h3>
+                <div class="table-scroll">
+                    <table id="cross-table" class="cross-table"></table>
+                </div>
+            </div>
+            <div class="charts-grid">
+                <div class="chart-card full-width">
+                    <h3>每日店铺占比</h3>
+                    <div id="chart-shop-area" class="chart-box"></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-detail" class="tab-panel">
+            <div class="section-card">
+                <div class="detail-toolbar">
+                    <input type="text" id="table-search" placeholder="搜索 SKU / 订单号 / 颜色...">
+                    <span id="table-count" class="table-count"></span>
+                    <button id="btn-export-csv" class="btn btn-ghost-sm">导出 CSV</button>
+                </div>
+                <div class="table-scroll">
+                    <table id="data-table" class="data-table">
+                        <thead>
+                            <tr>
+                                <th data-sort="source_date">日期</th>
+                                <th data-sort="source_category">店铺</th>
+                                <th data-sort="sku_code">SKU</th>
+                                <th data-sort="style">款式</th>
+                                <th data-sort="color_cn">颜色</th>
+                                <th data-sort="size">尺码</th>
+                                <th data-sort="quantity" class="num">数量</th>
+                                <th data-sort="order_no">订单号</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-body"></tbody>
+                    </table>
+                </div>
+                <div id="table-pagination" class="pagination"></div>
+            </div>
+        </div>
+
+        <div id="tab-issues" class="tab-panel">
+            <div class="section-card">
+                <div class="issues-header">
+                    <h3>识别异常数据 <span id="issues-count" class="issues-badge"></span></h3>
+                    <button id="btn-export-issues" class="btn btn-ghost-sm">导出异常数据</button>
+                </div>
+                <p class="issues-desc">以下记录的款式、颜色或尺码未能完整识别，供人工核查。</p>
+                <div class="issues-summary" id="issues-summary"></div>
+                <div class="table-scroll">
+                    <table id="issues-table" class="data-table">
+                        <thead>
+                            <tr>
+                                <th>日期</th>
+                                <th>店铺</th>
+                                <th>订单号</th>
+                                <th>SKU</th>
+                                <th>属性</th>
+                                <th>款式</th>
+                                <th>颜色</th>
+                                <th>尺码</th>
+                                <th class="num">数量</th>
+                                <th>缺失字段</th>
+                            </tr>
+                        </thead>
+                        <tbody id="issues-body"></tbody>
+                    </table>
+                </div>
+                <div id="issues-pagination" class="pagination"></div>
+            </div>
+        </div>
+
+        <div id="tab-ai" class="tab-panel">
+            <div class="section-card">
+                <h3>AI 智能分析</h3>
+                <p class="issues-desc">基于当前筛选数据，AI 为您提供专业的电商运营洞察和建议。</p>
+
+                <div class="ai-topic-tabs">
+                    <button class="ai-topic-tab active" data-topic="trend">销售趋势</button>
+                    <button class="ai-topic-tab" data-topic="product">款式洞察</button>
+                    <button class="ai-topic-tab" data-topic="color_size">颜色尺码</button>
+                    <button class="ai-topic-tab" data-topic="shop">店铺对比</button>
+                    <button class="ai-topic-tab" data-topic="inventory">备货建议</button>
+                    <button class="ai-topic-tab" data-topic="comprehensive">综合报告</button>
+                </div>
+
+                <div class="ai-panel active" data-panel="trend">
+                    <div class="ai-panel-idle">
+                        <p>点击下方按钮开始分析销售趋势</p>
+                        <button class="btn btn-primary-sm ai-gen-btn" data-topic="trend">开始分析</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="trend">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-actions">
+                            <button class="btn btn-ghost-sm ai-regen-btn" data-topic="trend">重新分析</button>
+                        </div>
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+                <div class="ai-panel" data-panel="product">
+                    <div class="ai-panel-idle">
+                        <p>点击下方按钮开始分析款式洞察</p>
+                        <button class="btn btn-primary-sm ai-gen-btn" data-topic="product">开始分析</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="product">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-actions">
+                            <button class="btn btn-ghost-sm ai-regen-btn" data-topic="product">重新分析</button>
+                        </div>
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+                <div class="ai-panel" data-panel="color_size">
+                    <div class="ai-panel-idle">
+                        <p>点击下方按钮开始分析颜色与尺码偏好</p>
+                        <button class="btn btn-primary-sm ai-gen-btn" data-topic="color_size">开始分析</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="color_size">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-actions">
+                            <button class="btn btn-ghost-sm ai-regen-btn" data-topic="color_size">重新分析</button>
+                        </div>
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+                <div class="ai-panel" data-panel="shop">
+                    <div class="ai-panel-idle">
+                        <p>点击下方按钮开始分析店铺对比</p>
+                        <button class="btn btn-primary-sm ai-gen-btn" data-topic="shop">开始分析</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="shop">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-actions">
+                            <button class="btn btn-ghost-sm ai-regen-btn" data-topic="shop">重新分析</button>
+                        </div>
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+                <div class="ai-panel" data-panel="inventory">
+                    <div class="ai-panel-idle">
+                        <p>点击下方按钮开始分析备货建议</p>
+                        <button class="btn btn-primary-sm ai-gen-btn" data-topic="inventory">开始分析</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="inventory">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-actions">
+                            <button class="btn btn-ghost-sm ai-regen-btn" data-topic="inventory">重新分析</button>
+                        </div>
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+                <div class="ai-panel" data-panel="comprehensive">
+                    <div class="ai-panel-idle">
+                        <p>点击下方按钮开始综合分析</p>
+                        <button class="btn btn-primary-sm ai-gen-btn" data-topic="comprehensive">开始分析</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="comprehensive">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-actions">
+                            <button class="btn btn-ghost-sm ai-regen-btn" data-topic="comprehensive">重新分析</button>
+                        </div>
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+
+                <div class="ai-custom">
+                    <input type="text" id="ai-question" placeholder="输入自定义问题，如：哪些款式最近一周销量下滑明显？">
+                    <button id="btn-ai-ask" class="btn btn-primary-sm">提问</button>
+                </div>
+                <div id="ai-custom-result" class="ai-custom-result hidden">
+                    <div class="ai-result-actions">
+                        <span class="ai-custom-title">自定义分析</span>
+                        <button id="btn-ai-custom-close" class="btn btn-ghost-sm">关闭</button>
+                    </div>
+                    <div class="ai-panel-loading hidden">
+                        <div class="ai-loading-inline">AI 正在分析中，请稍候...</div>
+                        <button class="btn btn-ghost-sm ai-stop-btn" data-topic="custom">停止</button>
+                    </div>
+                    <div class="ai-panel-result hidden">
+                        <div class="ai-result-content"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="tab-inventory" class="tab-panel">
+            <div class="section-card">
+                <div class="inv-header">
+                    <h3>库存统计</h3>
+                    <div class="inv-actions">
+                        <button id="btn-inv-activate" class="btn btn-primary-sm">启用库存功能</button>
+                        <button id="btn-inv-auto-detect" class="btn btn-primary-sm">🔍 自动识别库存项</button>
+                        <button id="btn-inv-add" class="btn btn-primary-sm">+ 新建库存项</button>
+                        <button id="btn-inv-table-import" class="btn btn-primary-sm">📊 AI 导入表格</button>
+                        <button id="btn-inv-clear-all" class="btn btn-danger-sm" style="margin-left:auto">🗑️ 清空库存</button>
+                        <button id="btn-inv-settings" class="btn btn-ghost-sm">⚙️ 设置</button>
+                    </div>
+                </div>
+                <div class="inv-summary" id="inv-summary"></div>
+                <div class="inv-tabs">
+                    <button class="inv-tab-btn active" data-inv-tab="list">库存列表</button>
+                    <button class="inv-tab-btn" data-inv-tab="pending">待登记 SKU</button>
+                    <button class="inv-tab-btn" data-inv-tab="ai-sugg">AI 推断</button>
+                    <button class="inv-tab-btn" data-inv-tab="audit">审计日志</button>
+                    <button class="inv-tab-btn" data-inv-tab="history">历史激活</button>
+                </div>
+                <div id="inv-tab-list" class="inv-tab-panel active">
+                    <div class="inv-filters">
+                        <div class="inv-filter-row">
+                            <select id="inv-style-filter"><option value="">全部款式</option></select>
+                            <select id="inv-color-filter"><option value="">全部颜色</option></select>
+                            <select id="inv-size-filter"><option value="">全部尺码</option></select>
+                            <select id="inv-alert-filter"><option value="">全部状态</option><option value="normal">正常</option><option value="low">低库存</option><option value="out">缺货</option></select>
+                        </div>
+                        <div class="inv-filter-row">
+                            <input type="text" id="inv-keyword" placeholder="搜索款式/颜色/尺码..." style="flex:1">
+                            <button id="btn-inv-reset-filter" class="btn btn-ghost-sm">重置筛选</button>
+                            <div class="inv-view-toggle">
+                                <button class="inv-view-btn active" data-view="group" title="按款式分组">▦ 分组</button>
+                                <button class="inv-view-btn" data-view="list" title="平铺列表">☰ 列表</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="table-scroll"><table id="inv-table" class="data-table"><thead><tr><th>款式</th><th>尺码</th><th>仓库库存</th><th>生产中</th><th>阈值</th><th>状态</th><th>操作</th></tr></thead><tbody id="inv-table-body"></tbody></table></div>
+                    <div id="inv-grouped-view" class="inv-grouped-view hidden"></div>
+                    <div id="inv-pagination" class="pagination"></div>
+                </div>
+                <div id="inv-tab-pending" class="inv-tab-panel"><div id="inv-pending-list"></div></div>
+                <div id="inv-tab-ai-sugg" class="inv-tab-panel"><div id="inv-ai-list"></div></div>
+                <div id="inv-tab-audit" class="inv-tab-panel"><div id="inv-audit-list"></div></div>
+                <div id="inv-tab-history" class="inv-tab-panel"><div id="inv-history-list"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="data-modal-overlay" class="modal-overlay hidden">
+        <div class="modal modal-wide">
+            <div class="modal-header">
+                <h3>数据管理</h3>
+                <button id="btn-data-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="data-tabs">
+                    <button class="data-tab-btn active" data-dtab="uploads">已提取数据</button>
+                    <button class="data-tab-btn" data-dtab="dates">按日期删除</button>
+                </div>
+                <div id="dtab-uploads" class="data-tab-panel active">
+                    <div id="uploads-list" class="uploads-list">
+                        <p class="empty-hint">加载中...</p>
+                    </div>
+                </div>
+                <div id="dtab-dates" class="data-tab-panel">
+                    <div id="dates-list" class="dates-list">
+                        <p class="empty-hint">加载中...</p>
+                    </div>
+                </div>
+                <div class="data-danger-zone">
+                    <button id="btn-clear-all" class="btn btn-danger">清除所有数据</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="confirm-modal-overlay" class="modal-overlay hidden">
+        <div class="modal modal-sm">
+            <div class="modal-header">
+                <h3 id="confirm-title">确认操作</h3>
+                <button id="btn-confirm-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p id="confirm-message"></p>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-confirm-cancel" class="btn btn-ghost">取消</button>
+                <button id="btn-confirm-ok" class="btn btn-danger">确认删除</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="pwd-modal-overlay" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>账户设置</h3>
+                <button id="btn-pwd-close" class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="pwd-error" class="login-error hidden"></div>
+                <div id="pwd-success" class="admin-message admin-message-success hidden"></div>
+                <div class="admin-form">
+                    <div class="form-field">
+                        <label for="setting-username">用户名</label>
+                        <input type="text" id="setting-username" value="{{ username }}">
+                    </div>
+                    <div class="form-field">
+                        <label for="pwd-current">当前密码（修改用户名时必填）</label>
+                        <input type="password" id="pwd-current">
+                    </div>
+                    <hr style="border:none;border-top:1px solid #e5e7eb;margin:8px 0">
+                    <div class="form-field">
+                        <label for="pwd-new">新密码（不修改密码请留空）</label>
+                        <input type="password" id="pwd-new">
+                    </div>
+                    <div class="form-field">
+                        <label for="pwd-confirm">确认新密码</label>
+                        <input type="password" id="pwd-confirm">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-pwd-cancel" class="btn btn-ghost">取消</button>
+                <button id="btn-pwd-submit" class="btn btn-primary-sm">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="inv-detect-modal" class="modal-overlay hidden">
+        <div class="modal modal-wide">
+            <div class="modal-header">
+                <h3>自动识别结果</h3>
+                <button class="modal-close" onclick="InventoryModule.closeDetectModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="inv-detect-loading" class="inv-detect-loading">正在扫描数据...</div>
+                <div id="inv-detect-content" class="hidden">
+                    <div id="inv-detect-summary" class="inv-detect-summary"></div>
+                    <div id="inv-detect-table-wrap" class="inv-detect-table-wrap"></div>
+                    <div id="inv-detect-unidentified" class="inv-detect-unidentified"></div>
+                </div>
+            </div>
+            <div id="inv-detect-footer" class="modal-footer hidden">
+                <button class="btn btn-ghost" onclick="InventoryModule.closeDetectModal()">取消</button>
+                <button class="btn btn-primary-sm" onclick="InventoryModule.confirmAutoCreate()">确认创建</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="inv-import-modal" class="modal-overlay hidden">
+        <div class="modal modal-wide">
+            <div class="modal-header">
+                <h3>AI 表格导入</h3>
+                <button class="modal-close" onclick="InventoryModule.closeImportModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="inv-import-upload">
+                    <p>上传包含库存数据的表格（支持图片、PDF、Excel）</p>
+                    <input type="file" id="inv-import-file" accept="image/*,.pdf,.xlsx,.xls">
+                    <button class="btn btn-primary-sm" onclick="InventoryModule.parseImportFile()">开始识别</button>
+                </div>
+                <div id="inv-import-loading" class="hidden" style="text-align:center;padding:2rem">正在识别中，请稍候...</div>
+                <div id="inv-import-preview" class="hidden">
+                    <div id="inv-import-preview-content"></div>
+                </div>
+            </div>
+            <div id="inv-import-footer" class="modal-footer hidden">
+                <button class="btn btn-ghost" onclick="InventoryModule.closeImportModal()">取消</button>
+                <select id="inv-import-mode" style="padding:6px 10px;border-radius:6px;border:1px solid #d1d5db">
+                    <option value="update">更新已有 + 创建新项</option>
+                    <option value="create_only">仅创建新项</option>
+                </select>
+                <button class="btn btn-primary-sm" onclick="InventoryModule.confirmImport()">确认导入</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Inventory Item Modal -->
+    <div id="inv-create-overlay" class="inv-create-overlay hidden">
+        <div class="inv-create-modal">
+            <div class="inv-create-header">
+                <h3>新建库存项</h3>
+                <button class="modal-close" id="btn-create-close">&times;</button>
+            </div>
+            <div class="inv-create-body">
+                <div class="inv-create-row">
+                    <div class="form-group">
+                        <label>款式 <span style="color:#f44336">*</span></label>
+                        <input type="text" id="create-style" placeholder="如 K001-HS" maxlength="64">
+                        <div class="inv-create-error hidden" id="create-style-err"></div>
+                    </div>
+                    <div class="form-group">
+                        <label>颜色 <span style="color:#f44336">*</span></label>
+                        <input type="text" id="create-color" placeholder="如 黑色" maxlength="64">
+                        <div class="inv-create-error hidden" id="create-color-err"></div>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>尺码 <span style="color:#f44336">*</span></label>
+                    <input type="text" id="create-size" placeholder="如 1XL" maxlength="64">
+                    <div class="inv-create-error hidden" id="create-size-err"></div>
+                </div>
+                <div class="inv-create-row">
+                    <div class="form-group">
+                        <label>仓库库存</label>
+                        <input type="number" id="create-qty" value="0" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>生产中</label>
+                        <input type="number" id="create-prod" value="0" min="0">
+                    </div>
+                    <div class="form-group">
+                        <label>阈值</label>
+                        <input type="number" id="create-threshold" value="0" min="0">
+                    </div>
+                </div>
+            </div>
+            <div class="inv-create-footer">
+                <button class="btn btn-ghost" id="btn-create-cancel">取消</button>
+                <button class="btn btn-primary-sm" id="btn-create-submit">创建</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/main.js?v=10"></script>
+</body>
+</html>
+<!-- Updated 2026年 5月18日 星期一 20时27分13秒 CST -->
