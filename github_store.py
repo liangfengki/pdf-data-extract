@@ -20,8 +20,8 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-# 优先级: GITHUB_TOKEN (Vercel env) > GITHUB_TOKEN_FALLBACK (gh CLI local)
-_FALLBACK = os.getenv("GITHUB_TOKEN_FALLBACK", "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")
+# 优先级: GITHUB_TOKEN (Vercel env) > GITHUB_TOKEN_FALLBACK (空)
+_FALLBACK = os.getenv("GITHUB_TOKEN_FALLBACK", "")
 TOKEN = os.getenv("GITHUB_TOKEN", _FALLBACK)
 REPO = os.getenv("GITHUB_REPO", "liangfengki/pdf-data-extract")
 BRANCH = "main"
