@@ -19,6 +19,7 @@ from data_processor import (
     build_ai_context,
 )
 from inventory_api import bp as inventory_bp
+import blob_store
 
 app = Flask(__name__)
 app.secret_key = SECRET_KEY
@@ -696,6 +697,9 @@ def upload_pdf():
             cache_file = structured_dir / f"{file_date}_{file_category}_{upload_path.stem}_structured.json.gz"
             with gzip.open(cache_file, "wt", encoding="utf-8") as f:
                 json.dump(items, f, ensure_ascii=False)
+
+            # Persist to Vercel Blob (free, instantly available)
+            blob_store.put(session["username"], cache_file.name, items)
 
             # Delete PDF after successful extraction
             upload_path.unlink(missing_ok=True)
