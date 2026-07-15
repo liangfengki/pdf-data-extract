@@ -74,6 +74,13 @@ def get_all_categories() -> list:
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-me")
 if os.getenv("VERCEL"):
     DB_PATH = Path(os.getenv("DATABASE_PATH", str(Path("/tmp/data/users.db"))))
+    # Copy existing users.db from repo bundle to writable /tmp on cold start,
+    # otherwise init_db() creates a fresh empty DB and existing users can't log in.
+    _repo_db = _repo_data / "users.db"
+    if _repo_db.exists() and not DB_PATH.exists():
+        import shutil
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(str(_repo_db), str(DB_PATH))
 else:
     DB_PATH = Path(os.getenv("DATABASE_PATH", str(DATA_ROOT / "users.db")))
 
